@@ -1,6 +1,6 @@
 ---
 name: csucli
-description: 使用本机 csucli 办理中南大学校园平台的授权任务，包括畅课、教务、酷学途、校园卡、图书馆、邮箱、学工号通讯录与资讯、宿舍水电。仅用于本人或获授权的账号和数据。
+description: 使用本机 csucli 办理中南大学校园平台的授权任务，包括畅课、教务、酷学途、校园卡、图书馆、邮箱、学工号通讯录与资讯、宿舍水电，以及调用 CSU Report 生成报告和补填封面。仅用于本人或获授权的账号和数据。
 ---
 
 # csucli
@@ -12,6 +12,7 @@ description: 使用本机 csucli 办理中南大学校园平台的授权任务�
 | 任务 | 参考手册 |
 | --- | --- |
 | 畅课作业、课程、课堂测验、点名 | [tronclass](references/tronclass.md) |
+| 课程/实验报告、封面补填 | [report](references/report.md) |
 | 教务成绩、课表、考试、选课 | [jwc](references/jwc.md) |
 | 酷学途课表、打卡记录、补签申请 | [kxt](references/kxt.md) |
 | 校园卡余额、流水、充值、挂失 | [ecard](references/ecard.md) |
@@ -41,7 +42,7 @@ description: 使用本机 csucli 办理中南大学校园平台的授权任务�
 - 先从只读查询结果定位对象；支持 `--dry-run` 时先预览，预览不代表已提交。只有当前请求明确授权本次操作且对象、金额、收件人等关键参数唯一确定时，才加 `--yes` 执行一次。
 - 执行后用对应的只读命令核验；核验不了就区分“已提交”和“已确认完成”。写入超时或部分成功时先查原对象或订单，不自动重试或新建。
 - `error.details.order_created: true` 表示订单已创建。用 `error.details.order_id` 查询原订单，不重跑充值命令，不转发支付凭证。
-- 考试和课堂作答由本人完成，不代答或绕过现场签到等要求。课程或实验报告优先使用已安装的 CSU Report Skill；本机有 `csucli report` 时才使用，生成文件不等于提交。
+- 考试和课堂作答由本人完成，不代答或绕过现场签到等要求。课程或实验报告优先用 `csucli --json report skill` 定位并读取 CSU Report Skill，再按流程用 `csucli report generate` 制作；已有报告用 `csucli report fill` 补填封面。只有 `--course` 从畅课带入信息才需要会话，生成文件不等于提交。
 - 通讯录仅查本人或获授权范围，不批量抓取或整份导出。资讯只读，不执行订阅、退订或批量抓取；附件只报链接，不自动下载。
 
 命令与手册疑似不配套时，先用 `csucli self skill status` 检查，只用 `sync --dry-run` 预览；实际同步需用户授权，不覆盖本机冲突。

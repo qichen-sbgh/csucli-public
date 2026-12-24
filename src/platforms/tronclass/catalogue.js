@@ -40,6 +40,24 @@ async function courses(client, { activeOnly, now }) {
     }));
 }
 
+async function reportCoverFields(client, courseId) {
+  const profile = await client.profile();
+  const course = (await listCourses(client)).find(record => Number(record.id) === courseId);
+  if (!course) throw new CommandError('COURSE_NOT_FOUND', '没有在当前账号的畅课课程中找到该课程。', { exit: 2 });
+  const instructors = course.instructors;
+  const teacher = Array.isArray(instructors) && instructors.length === 1 ? instructors[0]?.name : null;
+  const fields = Object.fromEntries(Object.entries({
+    学生: profile.name,
+    学号: profile.user_no,
+    学院: profile.department?.name,
+    指导教师: teacher,
+  }).filter(([, value]) => typeof value === 'string' && value.trim()).map(([label, value]) => [label, value.trim()]));
+  if (!Object.keys(fields).length) {
+    throw new CommandError('REPORT_FIELDS_MISSING', '畅课没有返回可用的封面信息，请用 --fields 手动填写。', { exit: 2 });
+  }
+  return fields;
+}
+
 const activityLists = {
   homework: (client, id) => client.paged(`/api/courses/${id}/homework-activities`, 'homework_activities'),
   exams: async (client, id) => requireList(await client.get(`/api/courses/${id}/exams`), 'exams'),
@@ -160,5 +178,5 @@ async function assessmentDetail(client, id, classroom) {
 }
 
 module.exports = {
-  assessmentDetail, courses, homeworkActivity, homeworkDetail, listActivities,
+  assessmentDetail, courses, homeworkActivity, homeworkDetail, listActivities, reportCoverFields,
 };

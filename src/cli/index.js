@@ -25,6 +25,7 @@ const { registerLibrary } = require('./library');
 const { registerMail } = require('./mail');
 const { registerNews } = require('./news');
 const { writeError, writeResult } = require('./output');
+const { registerReport } = require('./report');
 const { registerSelf } = require('./self');
 const { terminal } = require('./terminal');
 const { registerTxl } = require('./txl');
@@ -111,6 +112,7 @@ async function run(argv, {
   );
   action(program.command('version').description('查看 csucli 版本'), () => ({ version }), data => data.version);
   registerAuth(program, context, action);
+  registerReport(program, context, action);
   registerTronClass(program, platform, context, action);
   registerKxt(program, kxtPlatform(env, fetchImpl, directory), context, action);
   registerMail(program, mail, context, action);

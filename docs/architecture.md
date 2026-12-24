@@ -8,6 +8,7 @@ src/auth/cas-form.js             密码表单、原始服务回调与加密
 src/auth/cas-flow.js             登录跳转和站点 Cookie 隔离
 src/auth/cas-session.js          可选的 CLI CAS 登录态缓存
 src/core/                        HTTP、错误、用户数据读写
+src/integrations/report.js       外部 CSU Report 命令适配与 v1 JSON 桥接
 src/platforms/tronclass/
   index.js / state.js            平台认证适配、本地配置和会话
   client.js                      限定站点的 HTTP 客户端
@@ -79,5 +80,7 @@ KXT 补签申请从本人周课表读取平台标记的可补签课次和补签�
 - 写操作分别规划、确认和执行，不自动重试；网络中断可能发生在写入到达服务器之后，请先在官方平台核对状态。
 
 整个工具使用一个 npm 包。新增模块优先放在平台目录；只有第二个平台确有复用需求时才继续拆公共库。
+
+无需 CSU 会话的本地工具可单独接入。例如 `report` 只解析参数、调用外部仓库的 `report_cli.py` 并适配 v1 JSON，不进 `auth` provider，也不向子进程传递学校凭据。不在 npm 包内附带外部仓库、模板或依赖；未配置时只影响对应命令。
 
 平台开发分支、稳定版验收和 PR 流程见[开发与合入规范](development.md)。
