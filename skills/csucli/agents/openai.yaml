@@ -1,0 +1,6 @@
+interface:
+  display_name: "csucli"
+  short_description: "使用中南大学校园平台 CLI 查询和办理本人已授权的任务"
+  default_prompt: "使用 $csucli 完成我的中南大学校园平台任务。"
+policy:
+  allow_implicit_invocation: true

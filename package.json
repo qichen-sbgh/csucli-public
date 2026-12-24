@@ -1,0 +1,31 @@
+{
+  "name": "csucli",
+  "version": "0.2.0",
+  "private": true,
+  "description": "面向中南大学平台的非官方命令行工具",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "csucli": "src/main.js"
+  },
+  "files": [
+    "src",
+    "docs",
+    "skills"
+  ],
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cheerio": "^1.1.2",
+    "commander": "^14.0.0",
+    "mailparser": "^3.15.8",
+    "mime-types": "^3.0.2",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "tough-cookie": "^6.0.0"
+  }
+}
