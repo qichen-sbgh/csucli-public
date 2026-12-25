@@ -3,8 +3,8 @@
 const { CommandError, object, positiveId } = require('../../core/errors');
 const { requireList, requireObject } = require('../../core/http');
 const {
-  assertAvailable, assertUnrestricted, classroomPayload, entries, examPayload, flatten,
-  hasAnswer, instanceId, limitations, savedAnswers,
+  assertAvailable, assertUnrestricted, classroomPayload, entries, examOpen, examPayload, flatten,
+  hasAnswer, instanceId, limitations, makeup, savedAnswers,
 } = require('./paper');
 
 async function temporary(client, route) {
@@ -21,13 +21,47 @@ function stateUnknown(error) {
   return error;
 }
 
+function resolveExamAttempt(metadata, requestedId, now) {
+  const responseId = Number(metadata.id);
+  const parts = makeup(metadata);
+  const makeupExam = parts?.exam;
+  const record = parts?.record;
+  const explicitMakeup = Boolean(makeupExam && (
+    Number(makeupExam.id) === requestedId || Number(record.makeup_exam_id) === requestedId
+  ));
+  if (explicitMakeup) {
+    if (record.has_submitted === true) {
+      throw new CommandError('ASSESSMENT_UNAVAILABLE', '该补考已提交，不能再次参加。', { exit: 4 });
+    }
+    if (record.is_processing !== true) {
+      throw new CommandError('ASSESSMENT_UNAVAILABLE', '当前补考未开放或已结束。', { exit: 4 });
+    }
+    return { examId: positiveId(makeupExam.id, '补考 ID'), metadata: makeupExam, isMakeup: true };
+  }
+  if (Number.isSafeInteger(responseId) && responseId !== requestedId && !makeupExam) {
+    throw new CommandError('ASSESSMENT_UNAVAILABLE', '该补考当前未开放或不可用。', { exit: 4 });
+  }
+  if (examOpen(metadata, now) || !makeupExam) {
+    return { examId: requestedId, metadata, isMakeup: false };
+  }
+  if (record.has_submitted === true) {
+    throw new CommandError('ASSESSMENT_UNAVAILABLE', '该补考已提交，不能再次参加。', { exit: 4 });
+  }
+  if (record.is_processing !== true) {
+    throw new CommandError('ASSESSMENT_UNAVAILABLE', '当前补考未开放或已结束。', { exit: 4 });
+  }
+  return { examId: positiveId(makeupExam.id, '补考 ID'), metadata: makeupExam, isMakeup: true };
+}
+
 async function takeExam(client, id, { now, ui }) {
-  const path = `/api/exams/${id}`;
+  const current = now();
+  const metadata = await client.get(`/api/exams/${id}`);
+  const attempt = resolveExamAttempt(metadata, id, current);
+  const path = `/api/exams/${attempt.examId}`;
   const draft = `${path}/submissions/storage`;
-  const metadata = await client.get(path);
-  assertAvailable(metadata, false, now());
+  assertAvailable(attempt.metadata, false, current);
   if (await temporary(client, draft)) throw new CommandError('DRAFT_EXISTS', '已有临时答卷，请使用官方客户端继续。');
-  await ui.start(metadata, false);
+  await ui.start(attempt.metadata, false);
   try {
     const paper = await client.get(`${path}/distribute`);
     assertUnrestricted(paper);
@@ -57,7 +91,14 @@ async function takeExam(client, id, { now, ui }) {
       draftCleared = false;
       ui.note('交卷成功，但未能确认临时答卷已清理。请到官方客户端核对。');
     }
-    return { exam_id: id, answered, submitted: true, draft_cleared: draftCleared };
+    return {
+      exam_id: attempt.examId,
+      requested_exam_id: id,
+      makeup: attempt.isMakeup,
+      answered,
+      submitted: true,
+      draft_cleared: draftCleared,
+    };
   } catch (error) {
     throw stateUnknown(error);
   }

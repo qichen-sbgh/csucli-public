@@ -2,6 +2,7 @@
 
 const { CommandError, invalid, positiveId } = require('../../core/errors');
 const { requireList } = require('../../core/http');
+const { makeup } = require('./paper');
 
 function pick(record, keys) {
   return Object.fromEntries(keys.map(key => {
@@ -74,11 +75,23 @@ function activityRow(record, kind) {
   switch (kind) {
     case 'homework':
       return pick(record, ['id', 'title', 'deadline', 'end_time', 'submitted', 'is_closed', 'is_in_progress']);
-    case 'exams':
+    case 'exams': {
+      const parts = makeup(record);
       return {
         ...pick(record, ['id', 'title', 'start_time', 'end_time', 'published', 'is_closed', 'is_in_progress']),
         submitted: Array.isArray(record.exam_submissions) && record.exam_submissions.length > 0,
+        makeup_id: parts?.exam.id ?? null,
+        makeup_title: parts ? parts.exam.title ?? null : null,
+        makeup_start_time: parts ? parts.exam.start_time ?? null : null,
+        makeup_end_time: parts ? parts.exam.end_time ?? null : null,
+        makeup_published: parts ? parts.exam.published ?? null : null,
+        makeup_is_closed: parts ? parts.exam.is_closed ?? null : null,
+        makeup_is_in_progress: parts ? parts.exam.is_in_progress ?? null : null,
+        makeup_is_processing: parts ? parts.record.is_processing ?? null : null,
+        makeup_submitted: parts ? parts.record.has_submitted ?? null : null,
+        makeup_has_temporary_submission: parts ? parts.record.has_temporary_submission ?? null : null,
       };
+    }
     case 'classroom':
       return pick(record, ['id', 'title', 'start_at', 'finish_at', 'start_time', 'end_time', 'status', 'published']);
     case 'rollcall':
