@@ -5,6 +5,7 @@ const path = require('node:path');
 const { load } = require('cheerio');
 const { CommandError, invalid } = require('../../core/errors');
 const { discardBody } = require('../../core/http');
+const { FIND, readEvaluationBatches } = require('./evaluation');
 const { BASE_URL } = require('./session');
 
 const HOME_PATH = '/jsxsd/framework/xsMain.jsp';
@@ -609,16 +610,8 @@ class JwcClient {
   }
 
   async evaluations() {
-    const { html } = await this.sendHtml('/jsxsd/xspj/xspj_find.do?Ves632DSdyV=NEW_XSD_JXPJ');
-    const $ = load(html);
-    const table = tableByHeaders($, ['学年学期', '评价分类', '评价批次']);
-    const evaluations = tableRecords($, table).map(record => ({
-      term: record['学年学期'] || '',
-      category: record['评价分类'] || '',
-      batch: record['评价批次'] || '',
-      start_at: record['开始时间'] || '',
-      end_at: record['结束时间'] || '',
-    }));
+    const { html, url } = await this.sendHtml(FIND);
+    const evaluations = readEvaluationBatches(html, url).map(({ link, ...batch }) => batch);
     return { total: evaluations.length, evaluations };
   }
 

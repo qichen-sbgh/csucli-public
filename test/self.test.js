@@ -161,6 +161,14 @@ test('self commands lists actual CLI metadata without loading sessions, skills o
   assert.deepEqual(locate('mail read').effects, [
     { kind: 'session_write' }, { kind: 'local_write', when_options: ['--save-attachments'] },
   ]);
+  assert.deepEqual(locate('jwc exams').effects, [
+    { kind: 'session_write' }, { kind: 'local_write', when_options: ['--ics'] },
+  ]);
+  assert.deepEqual(locate('jwc evaluation show').effects, [{ kind: 'session_write' }]);
+  for (const name of ['jwc evaluation answer', 'jwc evaluation submit']) {
+    assert.deepEqual(locate(name).effects, [{ kind: 'remote_write' }]);
+    assert.equal(locate(name).supports_dry_run, true);
+  }
   assert.deepEqual(locate('kxt schedule today').effects, [{ kind: 'session_write' }]);
   assert.ok(locate('kxt login').options.some(option => option.long === '--https-only'));
   assert.deepEqual(locate('kxt checkin appeals').effects, [{ kind: 'session_write' }]);
