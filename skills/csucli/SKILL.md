@@ -1,6 +1,6 @@
 ---
 name: csucli
-description: 使用本机 csucli 办理中南大学校园平台的授权任务，包括畅课、教务、酷学途、校园卡、图书馆、邮箱、学工号通讯录与资讯、宿舍水电，以及调用 CSU Report 生成报告和补填封面。仅用于本人或获授权的账号和数据。
+description: 使用本机 csucli 办理中南大学校园平台的授权任务，包括畅课、教务、酷学途、校园卡、图书馆、邮箱、学工号通讯录与资讯、宿舍水电、公开招聘信息，以及调用 CSU Report 生成报告和补填封面。仅用于本人或获授权的账号和数据。
 ---
 
 # csucli
@@ -13,13 +13,14 @@ description: 使用本机 csucli 办理中南大学校园平台的授权任务�
 | --- | --- |
 | 畅课作业、课程、课堂测验、点名 | [tronclass](references/tronclass.md) |
 | 课程/实验报告、封面补填 | [report](references/report.md) |
+| 公开岗位、宣讲会、招聘会 | [career](references/career.md) |
 | 教务成绩、课表、考试、选课、本人评教 | [jwc](references/jwc.md) |
 | 酷学途课表、打卡记录、补签申请 | [kxt](references/kxt.md) |
 | 校园卡余额、流水、充值、挂失 | [ecard](references/ecard.md) |
 | 图书馆空位、预约、馆藏和借阅 | [library](references/library.md) |
 | 中南邮箱邮件和个人通讯录 | [mail](references/mail.md) |
 | 学工号通讯录查询 | [txl](references/txl.md) |
-| 校内资讯、通知和文章正文 | [news](references/news.md) |
+| 校内资讯、学工号及学校公开通知 | [news](references/news.md) |
 | 宿舍水电用量、缴费记录和充值 | [utility](references/utility.md) |
 
 ## 调用约定
