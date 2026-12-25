@@ -3,7 +3,7 @@
 const { positiveId } = require('../core/errors');
 const { takeClassroom, takeExam } = require('../platforms/tronclass/assessment');
 const { assessmentDetail, courses, homeworkDetail, listActivities } = require('../platforms/tronclass/catalogue');
-const { checkin, submitHomework } = require('../platforms/tronclass/submission');
+const { checkin, retractHomework, submitHomework } = require('../platforms/tronclass/submission');
 const {
   loginCasPlatform, platformLogout, platformStatus, renderLogout, renderPlatformLogin, renderSessionStatus,
 } = require('./cas-login');
@@ -49,6 +49,14 @@ function renderPlan(plan) {
   if (plan.comment) lines.push(`提交说明：${clean(plan.comment)}`);
   for (const file of plan.files) lines.push(`附件：${clean(file.name)}（${file.size} bytes）`);
   if (plan.dry_run) lines.push('仅预览；未上传文件、未提交。');
+  return lines.join('\n');
+}
+
+function renderRetractPlan(plan) {
+  const lines = [`作业：${clean(plan.title)}（${plan.activity_id}）`, `提交记录：${plan.submission_id}`];
+  if (plan.is_closed) lines.push('该作业已截止，是否允许撤回由服务端判定。');
+  for (const upload of plan.uploads) lines.push(`已交附件：${clean(upload.name ?? upload.id)}`);
+  if (plan.dry_run) lines.push('仅预览；未撤回。');
   return lines.join('\n');
 }
 
@@ -113,6 +121,15 @@ function registerTronClass(program, platform, context, action) {
       await confirm(terminal, options, '上传所列附件并提交作业？');
     },
   ), data => data.dry_run ? renderPlan(data) : `作业已提交，附件 ${data.uploaded_files.length} 个。`);
+  const retract = homework.command('retract <id>').description('撤回已提交的作业并转为草稿')
+    .option('--dry-run', '读取作业和提交记录并预览，不撤回')
+    .option('--yes', '跳过撤回确认');
+  action.remote(retract, (options, id) => retractHomework(
+    platform.client(), positiveId(id, '作业 ID'), options, async plan => {
+      if (!options.json) terminal.note(renderRetractPlan(plan));
+      await confirm(terminal, options, `确认撤回作业（提交记录 ${plan.submission_id}）并转为草稿？`);
+    },
+  ), data => data.dry_run ? renderRetractPlan(data) : `作业已撤回为草稿（提交记录 ${data.submission_id}）。`);
 
   const exams = root.command('exams').description('查询考试或由本人作答');
   list(exams, 'list', 'exams', '列出考试');

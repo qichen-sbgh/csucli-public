@@ -131,6 +131,46 @@ async function submitHomework(client, activityId, options, review) {
   }
 }
 
+async function retractHomework(client, activityId, options, review) {
+  const activity = await homeworkActivity(client, activityId);
+  if (activity.published === false) throw invalid('作业未发布，不能撤回。');
+  const user = await client.userId();
+  const submission = await client.get(`/api/course/activities/${activityId}/students/${user}/submission`, { allow: [404] });
+  if (!submission?.id) {
+    throw new CommandError('NO_SUBMISSION', `作业 ${activityId} 没有可撤回的提交记录。`, { exit: 3 });
+  }
+  if (submission.is_draft) {
+    throw new CommandError('ALREADY_DRAFT', '该作业当前已是草稿，无需撤回。', { exit: 2 });
+  }
+  if (activity.data?.allow_retract === false || submission.can_retract === false) {
+    throw new CommandError('RETRACT_NOT_ALLOWED', '该作业当前不允许撤回（老师未开启学生撤回，或已评分/超过撤回条件）。', { exit: 2 });
+  }
+  const plan = {
+    dry_run: Boolean(options.dryRun),
+    activity_id: activityId,
+    submission_id: submission.id,
+    title: activity.title ?? '',
+    course_id: activity.course_id ?? null,
+    is_closed: Boolean(activity.is_closed),
+    uploads: Array.isArray(submission.uploads) ? submission.uploads.filter(item => item && typeof item === 'object')
+      .map(item => ({ id: item.id ?? null, name: item.name ?? item.title ?? null })) : [],
+  };
+  if (plan.dry_run) return plan;
+  await review(plan);
+  try {
+    const { status } = await client.write(`/api/submissions/${submission.id}/retract`, {
+      method: 'PUT',
+      payload: {},
+    });
+    return { activity_id: activityId, submission_id: submission.id, status: 'retracted', status_code: status };
+  } catch (error) {
+    if (error instanceof CommandError) {
+      error.message += ' 未重试；请在官方平台确认提交状态后再操作。';
+    }
+    throw error;
+  }
+}
+
 async function checkin(client, state, rawId, options, review) {
   const choices = [
     ['number', options.code !== undefined],
@@ -180,4 +220,4 @@ async function checkin(client, state, rawId, options, review) {
   return { rollcall_id: id, mode, status_code: result.status };
 }
 
-module.exports = { checkin, submitHomework };
+module.exports = { checkin, retractHomework, submitHomework };
