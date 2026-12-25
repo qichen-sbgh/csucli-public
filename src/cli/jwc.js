@@ -1,8 +1,10 @@
 'use strict';
 
 const { invalid } = require('../core/errors');
+const { calendarPath, gradeSummary, writeExamCalendar } = require('../platforms/jwc/insights');
 const { loginCasPlatform } = require('./cas-login');
-const { table } = require('./output');
+const { registerEvaluation } = require('./jwc-evaluation');
+const { clean, table } = require('./output');
 const { confirm } = require('./terminal');
 
 function renderGrades(data) {
@@ -66,8 +68,13 @@ function renderExams(data) {
     room: exam.room || '-',
     seat: exam.seat || '-',
   }));
-  return `共 ${data.total} 场考试（${data.term}，${data.stage === 'all' ? '全部阶段' : data.stage}）。\n` +
+  const result = `共 ${data.total} 场考试（${data.term}，${data.stage === 'all' ? '全部阶段' : data.stage}）。\n` +
     table(rows, ['stage', 'session', 'course_name', 'time', 'room', 'seat']);
+  if (!data.calendar) return result;
+  const calendar = data.calendar.path
+    ? `日历已导出 ${data.calendar.exported} 场：${clean(data.calendar.path)}`
+    : '没有时间完整的考试，未生成日历。';
+  return `${result}\n${calendar}${data.calendar.skipped.length ? `；${data.calendar.skipped.length} 条时间无法识别。` : ''}`;
 }
 
 function countOption(value, name, { min = 0, max = 1000000 } = {}) {
@@ -177,7 +184,7 @@ function renderSelections(data) {
 
 function renderEvaluations(data) {
   return `共 ${data.total} 个学生评价任务。\n` +
-    table(data.evaluations, ['term', 'category', 'batch', 'start_at', 'end_at']);
+    table(data.evaluations, ['id', 'term', 'category', 'batch', 'start_at', 'end_at']);
 }
 
 function renderThesis(data) {
@@ -380,6 +387,14 @@ function registerJwc(program, platform, context, action) {
     return platform.client().grades(term);
   }, renderGrades);
 
+  query(root.command('grade-summary').description('统计成绩记录、学分与百分制加权均分（非官方绩点）')
+    .option('--term <term>', '学年学期；默认全部学期'), async options => {
+    const term = options.term?.trim();
+    if (options.term !== undefined && !term) throw invalid('term 不能为空。');
+    return gradeSummary(await platform.client().grades(term));
+  }, data => `成绩记录：${data.total} 条；记录学分：${data.credits_in_records}；` +
+    `百分制加权均分：${data.weighted_average ?? '不可计算'}（${data.grade_counts.weighted} 条计入，非官方绩点）。`);
+
   query(root.command('timetable').description('查询学期课表')
     .option('--term <term>', '学年学期，例如 2025-2026-1；默认当前学期')
     .option('--week <n>', '只看指定教学周（1-60）'), async options => {
@@ -422,11 +437,14 @@ function registerJwc(program, platform, context, action) {
 
   query(root.command('exams').description('查询考试安排')
     .option('--term <term>', '学年学期，例如 2026-2027-1；默认当前学期')
-    .option('--stage <stage>', '考试阶段：期初、期中、期末，或 1/2/3'), async options => {
+    .option('--stage <stage>', '考试阶段：期初、期中、期末，或 1/2/3')
+    .option('--ics <file>', '导出时间完整的考试至新的 .ics 文件'), async options => {
     const term = options.term === undefined ? undefined : String(options.term).trim();
     if (options.term !== undefined && !term) throw invalid('term 不能为空。');
-    return platform.client().exams({ term, stage: options.stage });
-  }, renderExams);
+    const filename = options.ics === undefined ? null : calendarPath(options.ics);
+    const data = await platform.client().exams({ term, stage: options.stage });
+    return filename ? { ...data, calendar: await writeExamCalendar(filename, data, context.now()) } : data;
+  }, renderExams, [{ kind: 'local_write', when_options: ['--ics'] }]);
 
   query(root.command('card').description('查看学籍卡片信息'), async () => platform.client().card(), renderCard);
 
@@ -472,6 +490,7 @@ function registerJwc(program, platform, context, action) {
 
   query(root.command('evaluations').description('查看学生评教任务（只读）'),
     async () => platform.client().evaluations(), renderEvaluations);
+  registerEvaluation(root, platform, terminal, action);
 
   query(root.command('thesis').description('查看毕业设计选题、已选课题和论文成绩（只读）'),
     async () => platform.client().thesis(), renderThesis);

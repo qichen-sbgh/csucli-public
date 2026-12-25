@@ -275,6 +275,180 @@ test('jwc exams resolves the default term and maps stage filters and rows', asyn
   assert.equal(examForm.get('xqlbmc'), '期末');
 });
 
+test('jwc grade summary distinguishes numeric weighted results from recorded credits', async context => {
+  const app = harness(context, async url => {
+    assert.equal(url.pathname, '/jsxsd/kscj/cjcx_list');
+    const rows = [['90', '2'], ['80', '3'], ['良', '1'], ['100', '0'], ['60', '未知']];
+    return response(`<table id="dataList">${rows.map(([score, credits]) => `
+      <tr><td>+</td><td></td><td>2026-2027-1</td><td>2026-2027-1</td>
+      <td>[EXAMPLE]示例课程</td><td>${score}</td><td>${credits}</td><td></td><td></td><td></td></tr>`).join('')}</table>`);
+  });
+  const result = await app.invoke(['--json', 'jwc', 'grade-summary', '--term', '2026-2027-1']);
+  assert.equal(result.exit, 0);
+  assert.deepEqual(result.payload.data, {
+    term: '2026-2027-1', total: 5, grade_counts: { numeric: 4, other: 1, weighted: 2 },
+    credits_in_records: 6, weighted_credits: 5, weighted_average: 84, basis: 'numeric_scores_weighted_by_credits',
+  });
+});
+
+test('jwc exports private exam times as UTC calendar events without overwriting', async context => {
+  const app = harness(context, async url => {
+    assert.equal(url.pathname, '/jsxsd/xsks/xsksap_list');
+    return response(`<table><tr><th>课程名称</th><th>考试时间</th><th>考场</th><th>座位号</th><th>准考证号</th></tr>
+      <tr><td>示例,课程</td><td>2027-01-13 14:00~15:40</td><td>示例;教室</td><td>private-seat</td><td>private-ticket</td></tr>
+      <tr><td>示例待定考试</td><td>待定</td></tr>
+      <tr><td>示例无效考试</td><td>2027-02-30 14:00~15:40</td></tr></table>`);
+  });
+  const filename = path.join(app.directory, 'exam.ics');
+  const args = ['--json', 'jwc', 'exams', '--term', '2026-2027-1', '--ics', filename];
+  const result = await app.invoke(args);
+  assert.equal(result.exit, 0);
+  assert.equal(result.payload.data.calendar.exported, 1);
+  assert.equal(result.payload.data.calendar.skipped.length, 2);
+  const calendar = fs.readFileSync(filename, 'utf8');
+  assert.match(calendar, /DTSTART:20270113T060000Z\r\nDTEND:20270113T074000Z\r\n/);
+  assert.match(calendar, /SUMMARY:示例\\,课程/);
+  assert.match(calendar, /LOCATION:示例\\;教室/);
+  assert.doesNotMatch(calendar, /private-seat|private-ticket/);
+  assert.ok(calendar.split('\r\n').every(line => Buffer.byteLength(line) <= 75));
+  const repeated = await app.invoke(args);
+  assert.equal(repeated.payload.error.code, 'OUTPUT_EXISTS');
+  assert.equal(fs.readFileSync(filename, 'utf8'), calendar);
+});
+
+const EVAL_BATCH = '/jsxsd/xspj/xspj_list.do?pj0502id=batch-fixture&xnxq01id=2026-2027-1';
+const EVAL_EDIT = '/jsxsd/xspj/xspj_edit.do?pj0502id=batch-fixture&jx0404id=lesson-fixture&jx02id=teacher-fixture';
+const EVAL_FIND_HTML = `<table>
+  <tr><th>学年学期</th><th>评价分类</th><th>评价批次</th><th>开始时间</th><th>结束时间</th><th>操作</th></tr>
+  <tr><td>2026-2027-1</td><td>学生评价</td><td>示例批次</td><td>2026-01-01</td><td>2026-01-31</td>
+  <td><a href="${EVAL_BATCH}">进入评价</a></td></tr></table>`;
+const EVAL_EDIT_HTML = `<form method="post" action="xspj_save.do" name="form1">
+  <input type="hidden" name="pj0502id" value="batch-fixture"/>
+  <input type="hidden" name="jx0404id" value="lesson-fixture"/>
+  <input type="hidden" name="jx02id" value="teacher-fixture"/>
+  <input type="hidden" name="token" value="private-fixture"/>
+  <table id="table1"><tr><td>示例评价指标</td><td>
+    <label><input type="radio" name="score_fixture" value="sample-1" checked>示例选项一</label>
+    <label><input type="radio" name="score_fixture" value="sample-2">示例选项二</label>
+  </td></tr></table><textarea name="jynr"></textarea></form>`;
+
+function evaluationFixture(context, { initial = 'new', multi = false, form = EVAL_EDIT_HTML, failedWrite = false, unchanged = false } = {}) {
+  let status = initial;
+  return harness(context, async (url, options) => {
+    if (url.pathname.endsWith('/xspj_find.do')) return response(EVAL_FIND_HTML);
+    if (url.pathname.endsWith('/xspj_list.do')) {
+      assert.equal(url.pathname + url.search, EVAL_BATCH);
+      return response(`<form id="form1" method="post" action="pltj_save.do">
+        <input type="hidden" name="pj0502id" value="batch-fixture"/>
+        <table id="dataList"><tr><th>课程名称</th><th>授课教师</th><th>是否评价</th><th>是否提交</th><th>操作</th></tr>
+        <tr><td>示例课程</td><td>示例教师</td><td>${status === 'new' ? '否' : '是'}</td><td>${status === 'submitted' ? '是' : '否'}</td>
+        <td><a href="javascript:window.open('${EVAL_EDIT}',1000,700);">评价</a></td></tr></table>
+        ${multi ? '共2页' : '共1页'}</form>`);
+    }
+    if (url.pathname.endsWith('/xspj_edit.do')) {
+      assert.equal(url.pathname + url.search, EVAL_EDIT);
+      return response(form);
+    }
+    if (url.pathname.endsWith('/xspj_save.do')) {
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(options.body)), {
+        pj0502id: 'batch-fixture', jx0404id: 'lesson-fixture', jx02id: 'teacher-fixture',
+        token: 'private-fixture', score_fixture: 'sample-2', jynr: '示例评语',
+      });
+      if (failedWrite) throw new Error('mock transport failure');
+      if (!unchanged) status = 'evaluated';
+      return response('写入响应不能代替读回核验');
+    }
+    if (url.pathname.endsWith('/pltj_save.do')) {
+      assert.equal(options.method, 'POST');
+      assert.equal(new URLSearchParams(options.body).get('pj0502id'), 'batch-fixture');
+      if (!unchanged) status = 'submitted';
+      return response('写入响应不能代替读回核验');
+    }
+    assert.fail('Unexpected mock route');
+  });
+}
+
+function evaluationFile(app, answers = { answers: { score_fixture: 'sample-2' }, comment: '示例评语' }) {
+  const filename = path.join(app.directory, 'answers.json');
+  fs.writeFileSync(filename, JSON.stringify(answers), { mode: 0o600 });
+  return ['--json', 'jwc', 'evaluation', 'answer', 'batch-fixture', 'lesson-fixture:teacher-fixture', '--answers', filename];
+}
+
+test('jwc evaluation fills explicit answers and separately submits the verified batch', async context => {
+  const app = evaluationFixture(context);
+  const batch = await app.invoke(['--json', 'jwc', 'evaluations']);
+  assert.equal(batch.payload.data.evaluations[0].id, 'batch-fixture');
+  const course = await app.invoke(['--json', 'jwc', 'evaluation', 'courses', 'batch-fixture']);
+  assert.equal(course.payload.data.courses[0].submitted, false);
+  const detail = await app.invoke(['--json', 'jwc', 'evaluation', 'show', 'batch-fixture', 'lesson-fixture:teacher-fixture']);
+  assert.equal(detail.exit, 0);
+  assert.equal(detail.payload.data.questions[0].choices[1].value, 'sample-2');
+  assert.doesNotMatch(JSON.stringify(detail.payload), /private-fixture|xspj_edit/);
+  const args = evaluationFile(app);
+  const preview = await app.invoke([...args, '--dry-run']);
+  assert.equal(preview.payload.data.choices[0].answer, '示例选项二');
+  const missingConfirmation = await app.invoke(args);
+  assert.equal(missingConfirmation.payload.error.code, 'CONFIRMATION_REQUIRED');
+  assert.ok(app.requests.every(request => request.options.method === 'GET'));
+  const answered = await app.invoke([...args, '--yes']);
+  assert.equal(answered.exit, 0);
+  assert.equal(answered.payload.data.course.evaluated, true);
+  assert.equal(answered.payload.data.course.submitted, false);
+  assert.doesNotMatch(JSON.stringify(answered.payload), /private-fixture|示例评语/);
+  const submitArgs = ['--json', 'jwc', 'evaluation', 'submit', 'batch-fixture'];
+  const submitPreview = await app.invoke([...submitArgs, '--dry-run']);
+  assert.equal(submitPreview.payload.data.pending.length, 1);
+  const missingBatchConfirmation = await app.invoke(submitArgs);
+  assert.equal(missingBatchConfirmation.payload.error.code, 'CONFIRMATION_REQUIRED');
+  assert.equal(app.requests.filter(request => request.options.method === 'POST').length, 1);
+  const submitted = await app.invoke([...submitArgs, '--yes']);
+  assert.equal(submitted.payload.data.submitted, 1);
+  assert.equal(submitted.payload.data.verified, true);
+  const again = await app.invoke([...submitArgs, '--yes']);
+  assert.equal(again.payload.error.code, 'JWC_ACTION_REJECTED');
+  assert.deepEqual(app.requests.filter(request => request.options.method === 'POST').map(request => request.url.pathname),
+    ['/jsxsd/xspj/xspj_save.do', '/jsxsd/xspj/pltj_save.do']);
+});
+
+test('jwc evaluation rejects incomplete forms and unsafe actions before any write', async context => {
+  const invalid = evaluationFixture(context);
+  const invalidResult = await invalid.invoke([...evaluationFile(invalid, { answers: {} }), '--yes']);
+  assert.equal(invalidResult.payload.error.code, 'INVALID_INPUT');
+  assert.ok(invalid.requests.every(request => request.options.method === 'GET'));
+  for (const form of [
+    EVAL_EDIT_HTML.replace('xspj_save.do', 'https://example.test/jsxsd/xspj/xspj_save.do'),
+    EVAL_EDIT_HTML.replace('value="teacher-fixture"', 'value="wrong-fixture"'),
+  ]) {
+    const app = evaluationFixture(context, { form });
+    const result = await app.invoke([...evaluationFile(app), '--yes']);
+    assert.equal(result.payload.error.code, 'UPSTREAM_RESPONSE');
+    assert.ok(app.requests.every(request => request.options.method === 'GET'));
+  }
+  for (const app of [evaluationFixture(context), evaluationFixture(context, { initial: 'evaluated', multi: true })]) {
+    const result = await app.invoke(['--json', 'jwc', 'evaluation', 'submit', 'batch-fixture', '--yes']);
+    assert.equal(result.payload.error.code, 'JWC_ACTION_REJECTED');
+    assert.ok(app.requests.every(request => request.options.method === 'GET'));
+  }
+});
+
+test('jwc evaluation does not retry when a write or its verification is uncertain', async context => {
+  for (const settings of [{ failedWrite: true }, { unchanged: true }]) {
+    const app = evaluationFixture(context, settings);
+    const result = await app.invoke([...evaluationFile(app), '--yes']);
+    assert.deepEqual(result.payload.error.details, {
+      stage: 'answer', batch_id: 'batch-fixture', course_id: 'lesson-fixture:teacher-fixture',
+    });
+    assert.equal(result.payload.error.code, 'JWC_EVALUATION_UNCONFIRMED');
+    assert.equal(app.requests.filter(request => request.options.method === 'POST').length, 1);
+  }
+  const app = evaluationFixture(context, { initial: 'evaluated', unchanged: true });
+  const result = await app.invoke(['--json', 'jwc', 'evaluation', 'submit', 'batch-fixture', '--yes']);
+  assert.equal(result.payload.error.code, 'JWC_EVALUATION_UNCONFIRMED');
+  assert.deepEqual(result.payload.error.details, { stage: 'submit', batch_id: 'batch-fixture' });
+  assert.equal(app.requests.filter(request => request.options.method === 'POST').length, 1);
+});
+
 test('jwc login pages map to AUTH_EXPIRED instead of leaking HTML', async context => {
   const app = harness(context, async (url, options) => {
     if (url.pathname === '/jsxsd/kscj/cjcx_list') {

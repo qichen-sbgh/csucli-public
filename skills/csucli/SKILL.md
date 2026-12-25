@@ -14,7 +14,7 @@ description: 使用本机 csucli 办理中南大学校园平台的授权任务�
 | 畅课作业、课程、课堂测验、点名 | [tronclass](references/tronclass.md) |
 | 课程/实验报告、封面补填 | [report](references/report.md) |
 | 公开岗位、宣讲会、招聘会 | [career](references/career.md) |
-| 教务成绩、课表、考试、选课 | [jwc](references/jwc.md) |
+| 教务成绩、课表、考试、选课、本人评教 | [jwc](references/jwc.md) |
 | 酷学途课表、打卡记录、补签申请 | [kxt](references/kxt.md) |
 | 校园卡余额、流水、充值、挂失 | [ecard](references/ecard.md) |
 | 图书馆空位、预约、馆藏和借阅 | [library](references/library.md) |
