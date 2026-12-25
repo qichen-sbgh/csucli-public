@@ -23,6 +23,7 @@ csucli --json tronclass homework list
 | 统一身份认证 | `auth` | CAS 验证、凭据管理 |
 | 畅课 | `tronclass` | 课程、作业、考试、课堂测验、点名 |
 | 报告 | `report` | 通过外部 CSU Report Skill 生成报告、补填封面 |
+| 就业信息网 | `career` | 公开岗位、宣讲会和招聘会查询 |
 | 教务 | `jwc` | 课表、成绩、考试、选课与培养方案 |
 | 酷学途 | `kxt` | 当天课表、打卡记录与补签申请 |
 | 校园卡 | `ecard` | 余额、流水、订单与充值 |

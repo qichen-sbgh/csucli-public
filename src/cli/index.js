@@ -7,6 +7,7 @@ const { createCredentialStore } = require('../auth/credentials');
 const { CommandError } = require('../core/errors');
 const { createTransport } = require('../core/http');
 const { dataDirectory } = require('../core/storage');
+const { careerPlatform } = require('../platforms/career');
 const { ecardPlatform } = require('../platforms/ecard');
 const { jwcPlatform } = require('../platforms/jwc');
 const { kxtPlatform } = require('../platforms/kxt');
@@ -16,6 +17,7 @@ const { newsPlatform } = require('../platforms/news');
 const { tronclassPlatform } = require('../platforms/tronclass');
 const { utilityPlatform } = require('../platforms/utility');
 const { registerAuth } = require('./auth');
+const { registerCareer } = require('./career');
 const { runCasQuery } = require('./cas-login');
 const { describeCommands } = require('./command-index');
 const { registerEcard } = require('./ecard');
@@ -121,6 +123,7 @@ async function run(argv, {
   registerLibrary(program, library, context, action);
   registerTxl(program, txl, context, action);
   registerNews(program, news, context, action);
+  registerCareer(program, careerPlatform(request), action);
   registerUtility(program, utility, context, action);
   registerSelf(program, { env, version, describe: prefix => describeCommands(program, effectsByCommand, version, prefix) }, action);
 

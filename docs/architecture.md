@@ -8,6 +8,7 @@ src/auth/cas-form.js             密码表单、原始服务回调与加密
 src/auth/cas-flow.js             登录跳转和站点 Cookie 隔离
 src/auth/cas-session.js          可选的 CLI CAS 登录态缓存
 src/core/                        HTTP、错误、用户数据读写
+src/platforms/career/            就业网公开搜索、活动列表与详情，不使用会话
 src/integrations/report.js       外部 CSU Report 命令适配与 v1 JSON 桥接
 src/platforms/tronclass/
   index.js / state.js            平台认证适配、本地配置和会话
