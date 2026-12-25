@@ -13,7 +13,10 @@ const { confirm, requireInteractive } = require('./terminal');
 
 const columns = {
   homework: ['course_name', 'id', 'title', 'deadline', 'submitted', 'is_closed'],
-  exams: ['course_name', 'id', 'title', 'start_time', 'end_time', 'is_closed'],
+  exams: [
+    'course_name', 'id', 'title', 'start_time', 'end_time', 'is_closed',
+    'makeup_id', 'makeup_end_time', 'makeup_is_closed', 'makeup_submitted',
+  ],
   classroom: ['course_name', 'id', 'title', 'status', 'start_at', 'finish_at'],
   rollcall: ['course_name', 'id', 'title', 'time', 'status'],
 };
@@ -24,6 +27,9 @@ function renderDetail(data) {
   for (const field of [
     'course_id', 'deadline', 'start_time', 'end_time', 'start_at', 'finish_at',
     'status', 'subjects_count', 'total_points', 'answer_duration', 'limit_time', 'score_percentage',
+    'makeup_id', 'makeup_title', 'makeup_start_time', 'makeup_end_time', 'makeup_published',
+    'makeup_is_closed', 'makeup_is_in_progress', 'makeup_is_processing', 'makeup_submitted',
+    'makeup_has_temporary_submission',
   ]) {
     if (item[field] != null) header.push(`${field}: ${clean(item[field])}`);
   }
@@ -132,15 +138,18 @@ function registerTronClass(program, platform, context, action) {
   ), data => data.dry_run ? renderRetractPlan(data) : `作业已撤回为草稿（提交记录 ${data.submission_id}）。`);
 
   const exams = root.command('exams').description('查询考试或由本人作答');
-  list(exams, 'list', 'exams', '列出考试');
+  list(exams, 'list', 'exams', '列出考试与补考');
 
   function show(group, name, classroom) {
-    query(group.command(`${name} <id>`).description(classroom ? '查看课堂测试与本人记录' : '查看考试与本人记录'),
+    query(group.command(`${name} <id>`).description(classroom ? '查看课堂测试与本人记录' : '查看考试、补考与本人记录'),
       (_, id) => assessmentDetail(platform.client(), positiveId(id, '测验 ID'), classroom), renderDetail);
   }
 
   function take(group, name, classroom) {
-    action.remote(group.command(`${name} <id>`).description('由本人逐题输入，仅用于允许且无客户端限制的测验')
+    const description = classroom
+      ? '由本人逐题输入，仅用于允许且无客户端限制的测验'
+      : '由本人逐题输入，自动识别开放中的补考，仅用于无客户端限制的测验';
+    action.remote(group.command(`${name} <id>`).description(description)
       .option('--yes', '跳过确认提示，仍需交互输入答案'),
     (options, id) => {
       requireInteractive(terminal, options.json);
@@ -148,7 +157,7 @@ function registerTronClass(program, platform, context, action) {
       return workflow(platform.client(), positiveId(id, '测验 ID'), { now, ui: examPrompt(terminal, options) });
     }, result => classroom
       ? result.available ? `本次提交 ${result.submitted} 题。` : '当前没有终端可作答的题目。'
-      : `已交卷，作答 ${result.answered} 道。`);
+      : `${result.makeup ? '补考' : '考试'}已交卷，作答 ${result.answered} 道。`);
   }
 
   show(exams, 'show', false);

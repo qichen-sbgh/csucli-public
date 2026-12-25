@@ -1426,6 +1426,47 @@ const question = { id: 501, type: 'single_selection', description: '<p>样例选
 const testPaper = { exam_paper_instance_id: 81, subjects: [question] };
 const examCommand = ['tronclass', 'exams', 'take', '25'];
 
+function makeupExam(overrides = {}) {
+  return {
+    id: 29,
+    title: '样例考试-补考',
+    published: true,
+    is_closed: false,
+    is_in_progress: true,
+    start_time: '2026-12-19T00:00:00Z',
+    end_time: '2027-01-01T00:00:00Z',
+    submit_times: 1,
+    ...overrides,
+  };
+}
+
+function examWithMakeup({ record = {}, exam = {}, wrapper = {} } = {}) {
+  return {
+    id: 25,
+    title: '样例考试',
+    published: true,
+    is_closed: true,
+    is_closed_for_examinee: true,
+    is_in_progress: false,
+    start_time: '2026-12-01T00:00:00Z',
+    end_time: '2026-12-02T00:00:00Z',
+    submit_times: 3,
+    submitted_times: 1,
+    makeup_exam_paper: { id: 29 },
+    make_up_record: {
+      closed_time: '2027-01-01T00:00:00Z',
+      exam_paper_type: 'makeup_exam',
+      is_processing: true,
+      has_submitted: false,
+      has_temporary_submission: false,
+      makeup_exam_id: 29,
+      makeup_exam: makeupExam(exam),
+      ...record,
+    },
+    ...wrapper,
+  };
+}
+
 test('exam mode refuses non-interactive and restricted exams before fetching the paper', async context => {
   const app = harness(context, {
     [routeKey('GET', '/api/exams/25')]: () => json({ id: 25, is_in_progress: true, settings: { enable_invigilation: true } }),
@@ -1478,6 +1519,113 @@ test('ordinary exam reads a manual response, confirms submission, and clears the
   assert.match(result.stdout, /已交卷/);
   assert.equal(result.prompts.length, 3);
   assert.equal(draft, null);
+});
+
+test('exam list and detail expose makeup status and deadline', async context => {
+  const routes = courseRoutes();
+  routes[routeKey('GET', '/api/courses/17/exams')] = () => json({ exams: [examWithMakeup()] });
+  routes[routeKey('GET', '/api/exams/25')] = () => json(examWithMakeup());
+  routes[routeKey('GET', '/api/exams/25/submissions')] = () => json({ submissions: [] });
+  const app = harness(context, routes);
+  const listed = await app.invoke(['tronclass', 'exams', 'list', '17']);
+  assert.equal(listed.exit, 0, listed.stderr || listed.stdout);
+  const [row] = listed.payload.data;
+  assert.equal(row.id, 25);
+  assert.equal(row.makeup_id, 29);
+  assert.equal(row.makeup_title, '样例考试-补考');
+  assert.equal(row.makeup_start_time, '2026-12-19T00:00:00Z');
+  assert.equal(row.makeup_end_time, '2027-01-01T00:00:00Z');
+  assert.equal(row.makeup_published, true);
+  assert.equal(row.makeup_is_closed, false);
+  assert.equal(row.makeup_is_in_progress, true);
+  assert.equal(row.makeup_is_processing, true);
+  assert.equal(row.makeup_submitted, false);
+  assert.equal(row.makeup_has_temporary_submission, false);
+  assert.ok(!('make_up_record' in row));
+  const rawList = await app.invoke(['tronclass', 'exams', 'list', '17'], { raw: true });
+  assert.match(rawList.stdout, /makeup_id\tmakeup_end_time\tmakeup_is_closed\tmakeup_submitted/);
+  const shown = await app.invoke(['tronclass', 'exams', 'show', '25']);
+  assert.equal(shown.exit, 0, shown.stderr || shown.stdout);
+  assert.equal(shown.payload.data.assessment.makeup_id, 29);
+  assert.equal(shown.payload.data.assessment.makeup_end_time, '2027-01-01T00:00:00Z');
+  assert.equal(shown.payload.data.assessment.makeup_submitted, false);
+});
+
+for (const [label, requestedId] of [['original', 25], ['makeup', 29]]) {
+  test(`exam take resolves an active makeup by ${label} id`, async context => {
+    let draft;
+    const storage = '/api/exams/29/submissions/storage';
+    const app = harness(context, {
+      [routeKey('GET', `/api/exams/${requestedId}`)]: () => json(examWithMakeup()),
+      [routeKey('GET', '/api/exams/29/distribute')]: () => json(testPaper),
+      [routeKey('GET', storage)]: () => draft ? json(draft) : empty(404),
+      [routeKey('POST', storage)]: (_, request) => {
+        assert.deepEqual(JSON.parse(request.body).subjects[0].answer_option_ids, []);
+        draft = { id: 32 };
+        return empty(201);
+      },
+      [routeKey('POST', '/api/exams/29/submissions')]: (_, request) => {
+        const data = JSON.parse(request.body);
+        assert.equal(data.exam_paper_instance_id, 81);
+        assert.deepEqual(data.subjects, [{ subject_id: 501, answer_option_ids: [6] }]);
+        return empty(201);
+      },
+      [routeKey('DELETE', storage)]: () => { draft = null; return empty(204); },
+    });
+    const result = await app.invoke(['tronclass', 'exams', 'take', String(requestedId)], {
+      raw: true, answers: ['y', '1', 'y'],
+    });
+    assert.equal(result.exit, 0, result.stderr);
+    assert.match(result.stdout, /补考已交卷/);
+    assert.equal(result.prompts.length, 3);
+    assert.equal(draft, null);
+    assert.ok(!app.trace.includes(routeKey('GET', '/api/exams/25/distribute')));
+    assert.ok(!app.trace.includes(routeKey('POST', '/api/exams/25/submissions')));
+    assert.ok(!app.trace.includes(routeKey('GET', '/api/exams/25/submissions/storage')));
+  });
+}
+
+test('a pre-existing makeup draft is not overwritten', async context => {
+  const app = harness(context, {
+    [routeKey('GET', '/api/exams/25')]: () => json(examWithMakeup()),
+    [routeKey('GET', '/api/exams/29/submissions/storage')]: () => json({ id: 32 }),
+  });
+  const result = await app.invoke(examCommand, { raw: true, answers: [] });
+  assert.equal(result.exit, 1);
+  assert.match(result.stderr, /临时答卷/);
+  assert.deepEqual(result.prompts, []);
+  assert.deepEqual(app.trace, [
+    routeKey('GET', '/api/exams/25'),
+    routeKey('GET', '/api/exams/29/submissions/storage'),
+  ]);
+});
+
+test('exam take refuses submitted or inactive makeup records without fetching a paper', async context => {
+  for (const [record, pattern] of [
+    [{ has_submitted: true }, /已提交/],
+    [{ is_processing: false }, /未开放或已结束/],
+  ]) {
+    const app = harness(context, {
+      [routeKey('GET', '/api/exams/25')]: () => json(examWithMakeup({ record })),
+    });
+    const result = await app.invoke(examCommand, { raw: true, answers: [] });
+    assert.equal(result.exit, 4);
+    assert.match(result.stderr, pattern);
+    assert.deepEqual(result.prompts, []);
+    assert.deepEqual(app.trace, [routeKey('GET', '/api/exams/25')]);
+  }
+});
+
+test('exam take rejects an inactive makeup alias without using the original exam', async context => {
+  const wrapper = examWithMakeup({ wrapper: { id: 25, make_up_record: null, makeup_exam_paper: { id: 31 } } });
+  const app = harness(context, {
+    [routeKey('GET', '/api/exams/31')]: () => json(wrapper),
+  });
+  const result = await app.invoke(['tronclass', 'exams', 'take', '31'], { raw: true, answers: [] });
+  assert.equal(result.exit, 4);
+  assert.match(result.stderr, /未开放或不可用/);
+  assert.deepEqual(result.prompts, []);
+  assert.deepEqual(app.trace, [routeKey('GET', '/api/exams/31')]);
 });
 
 test('classroom prompts only for open, unanswered subjects', async context => {

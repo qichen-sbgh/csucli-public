@@ -15,7 +15,7 @@ src/platforms/tronclass/
   client.js                      限定站点的 HTTP 客户端
   catalogue.js                   课程、作业、考试及点名查询
   submission.js                  作业上传/提交和点名签到
-  assessment.js / paper.js       考试状态、人工作答与载荷转换
+  assessment.js / paper.js       考试与补考状态解析、人工作答与载荷转换
 src/platforms/mail/
   index.js / session.js          邮箱认证适配和独立 Cookie 会话
   login.js                       学校 CAS -> Coremail SSO 回跳与验证

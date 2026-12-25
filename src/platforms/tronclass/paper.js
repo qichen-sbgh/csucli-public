@@ -38,6 +38,22 @@ function timestamp(value) {
   return Date.parse(value + timezone);
 }
 
+function makeup(metadata) {
+  const record = object(metadata?.make_up_record);
+  const exam = object(record?.makeup_exam);
+  return record && exam ? { record, exam } : null;
+}
+
+function examOpen(metadata, now) {
+  if (metadata.published === false || metadata.is_assigned_to_current_user === false ||
+      metadata.is_closed === true || metadata.is_closed_for_examinee === true) return false;
+  const start = timestamp(metadata.start_time || metadata.start_at);
+  const end = timestamp(metadata.end_time || metadata.finish_at);
+  if (now < start || now >= end) return false;
+  return metadata.is_in_progress === true ||
+    (Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end);
+}
+
 function assertAvailable(metadata, classroom, now) {
   assertUnrestricted(metadata);
   if (metadata.published === false || metadata.is_assigned_to_current_user === false ||
@@ -47,9 +63,7 @@ function assertAvailable(metadata, classroom, now) {
   const start = timestamp(metadata.start_time || metadata.start_at);
   const end = timestamp(metadata.end_time || metadata.finish_at);
   if (now < start || now >= end ||
-      (classroom ? metadata.status !== 'start' :
-        metadata.is_in_progress !== true &&
-        !(Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end))) {
+      (classroom ? metadata.status !== 'start' : !examOpen(metadata, now))) {
     throw new CommandError('ASSESSMENT_UNAVAILABLE', '测验未处于可作答状态，请检查开放时间。', { exit: 4 });
   }
   if (!classroom && metadata.has_temporary_submission === true) {
@@ -180,6 +194,6 @@ function classroomPayload(flat, answers, instance, startedAt) {
 }
 
 module.exports = {
-  assertAvailable, assertUnrestricted, classroomPayload, entries, examPayload, flatten,
-  hasAnswer, instanceId, limitations, records, savedAnswers, selectionTypes,
+  assertAvailable, assertUnrestricted, classroomPayload, entries, examOpen, examPayload, flatten,
+  hasAnswer, instanceId, limitations, makeup, records, savedAnswers, selectionTypes,
 };
