@@ -20,7 +20,7 @@ description: 使用本机 csucli 办理中南大学校园平台的授权任务�
 | 图书馆空位、预约、馆藏和借阅 | [library](references/library.md) |
 | 中南邮箱邮件和个人通讯录 | [mail](references/mail.md) |
 | 学工号通讯录查询 | [txl](references/txl.md) |
-| 校内资讯、通知和文章正文 | [news](references/news.md) |
+| 校内资讯、学工号及学校公开通知 | [news](references/news.md) |
 | 宿舍水电用量、缴费记录和充值 | [utility](references/utility.md) |
 
 ## 调用约定

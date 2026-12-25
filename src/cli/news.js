@@ -1,11 +1,13 @@
 'use strict';
 
+const { Option } = require('commander');
 const { invalid } = require('../core/errors');
+const { publicNews, PUBLIC_SOURCE_IDS } = require('../platforms/news/public');
 const {
   loginCasPlatform, platformLogout, platformStatus,
   renderLogout, renderPlatformLogin, renderSessionStatus,
 } = require('./cas-login');
-const { table } = require('./output');
+const { clean, table } = require('./output');
 
 const ARTICLE_FIELDS = ['id', 'cid', 'title', 'publish_time', 'site_name', 'author', 'publisher', 'reader', 'praise', 'url'];
 
@@ -74,10 +76,41 @@ function renderRead(data) {
   return lines.join('\n');
 }
 
+function registerPublicNews(root, request, action) {
+  const group = root.command('public').description('公开资讯与公告（无需登录）');
+  const platform = publicNews(request);
+  action(group.command('sources').description('列出公开资讯来源'), platform.sources,
+    data => table(data.sources, ['id', 'name', 'url']));
+
+  function listing(command) {
+    return command.addOption(new Option('--source <id>', '公开来源').choices(PUBLIC_SOURCE_IDS).default('official'))
+      .option('--page <n>', '当前来源页内的结果页码', '1')
+      .option('--limit <n>', '每页条数（1-100）', '20');
+  }
+  function feed(options, keyword = null) {
+    return platform.feed({
+      source: options.source, keyword,
+      page: positiveInt(options.page, 'page'), limit: positiveInt(options.limit, 'limit', { max: 100 }),
+    });
+  }
+  const render = data => `来源：${data.source}，当前来源页内共 ${data.total} 条匹配。\n` +
+    table(data.articles, ['title', 'publish_time', 'url']);
+  action(listing(group.command('feed').description('查看选定来源的近期资讯')), options => feed(options), render);
+  action(listing(group.command('search <keyword>').description('在来源的当前公开列表页内搜索标题')), (options, value) => {
+    const keyword = value.trim();
+    if (!keyword) throw invalid('搜索关键词不能为空。');
+    return feed(options, keyword);
+  }, render);
+  action(group.command('read <url>').description('读取公开文章正文或显示原文入口'), (_, url) => platform.read(url),
+    data => [data.title, data.publish_time, data.url, data.content || '未提取到正文，请打开原网页。']
+      .filter(Boolean).map(clean).join('\n'));
+}
+
 function registerNews(program, platform, context, action) {
   const { terminal } = context;
   const query = action.casQuery('news');
-  const root = program.command('news').description('学工号资讯（校内文章、通知和来源，只读）');
+  const root = program.command('news').description('校内资讯（学工号和公开来源，只读）');
+  registerPublicNews(root, context.request, action);
 
   action.session(root.command('login')
     .option('--force', '不复用已有会话，重新登录')
