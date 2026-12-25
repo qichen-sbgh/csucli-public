@@ -168,6 +168,8 @@ test('self commands lists actual CLI metadata without loading sessions, skills o
   assert.equal(locate('kxt checkin appeal').supports_dry_run, true);
   assert.deepEqual(locate('tronclass rollcall checkin').effects, [{ kind: 'remote_write' }, { kind: 'local_write' }]);
   assert.equal(locate('tronclass rollcall checkin').supports_dry_run, false);
+  assert.deepEqual(locate('tronclass homework retract').effects, [{ kind: 'remote_write' }]);
+  assert.equal(locate('tronclass homework retract').supports_dry_run, true);
   assert.deepEqual(locate('report skill').effects, []);
   assert.deepEqual(locate('report example').effects, [{ kind: 'local_write' }]);
   assert.deepEqual(locate('report cover').effects, [

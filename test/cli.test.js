@@ -1245,6 +1245,68 @@ test('homework detail includes personal submission and history', async context =
   assert.equal(result.payload.data.history[0].id, 30);
 });
 
+test('homework retract previews and retracts a submitted homework once after confirmation', async context => {
+  const app = harness(context, {
+    [routeKey('GET', '/api/activities/71')]: () => json({ ...activity, data: { allow_retract: true } }),
+    [routeKey('GET', '/api/profile')]: () => json(profile),
+    [routeKey('GET', '/api/course/activities/71/students/12/submission')]: () => json({
+      id: 31, is_draft: false, submitted_at: '2026-12-20T11:00:00Z',
+      uploads: [{ id: 1, name: 'fixture-report.docx' }],
+    }),
+    [routeKey('PUT', '/api/submissions/31/retract')]: (_, request) => {
+      assert.equal(request.body, '{}');
+      return empty(200);
+    },
+  });
+  const base = ['tronclass', 'homework', 'retract', '71'];
+  const preview = await app.invoke([...base, '--dry-run']);
+  assert.equal(preview.exit, 0, preview.stdout);
+  assert.equal(preview.payload.data.dry_run, true);
+  assert.equal(preview.payload.data.submission_id, 31);
+  assert.ok(!app.trace.some(item => item.startsWith('PUT ')));
+  const blocked = await app.invoke(base);
+  assert.equal(blocked.payload.error.code, 'CONFIRMATION_REQUIRED');
+  assert.ok(!app.trace.some(item => item.startsWith('PUT ')));
+  const done = await app.invoke([...base, '--yes']);
+  assert.equal(done.exit, 0, done.stdout);
+  assert.equal(done.payload.data.status, 'retracted');
+  assert.equal(done.payload.data.submission_id, 31);
+  assert.equal(app.trace.filter(item => item === routeKey('PUT', '/api/submissions/31/retract')).length, 1);
+});
+
+test('homework retract refuses when disallowed and makes no write request', async context => {
+  for (const [activityData, submission] of [
+    [{ allow_retract: false }, { id: 31, is_draft: false }],
+    [{ allow_retract: true }, { id: 31, is_draft: false, can_retract: false }],
+  ]) {
+    const app = harness(context, {
+      [routeKey('GET', '/api/activities/71')]: () => json({ ...activity, data: activityData }),
+      [routeKey('GET', '/api/profile')]: () => json(profile),
+      [routeKey('GET', '/api/course/activities/71/students/12/submission')]: () => json(submission),
+    });
+    const result = await app.invoke(['tronclass', 'homework', 'retract', '71', '--yes']);
+    assert.equal(result.exit, 2);
+    assert.equal(result.payload.error.code, 'RETRACT_NOT_ALLOWED');
+    assert.ok(!app.trace.some(item => item.startsWith('PUT ')));
+  }
+});
+
+test('homework retract does not write for draft or missing submissions', async context => {
+  for (const [submission, code] of [
+    [{ id: 31, is_draft: true }, 'ALREADY_DRAFT'],
+    [null, 'NO_SUBMISSION'],
+  ]) {
+    const app = harness(context, {
+      [routeKey('GET', '/api/activities/71')]: () => json({ ...activity, data: { allow_retract: true } }),
+      [routeKey('GET', '/api/profile')]: () => json(profile),
+      [routeKey('GET', '/api/course/activities/71/students/12/submission')]: () => submission ? json(submission) : empty(404),
+    });
+    const result = await app.invoke(['tronclass', 'homework', 'retract', '71', '--yes']);
+    assert.equal(result.payload.error.code, code);
+    assert.ok(!app.trace.some(item => item.startsWith('PUT ')));
+  }
+});
+
 test('exam detail includes the personal submission summaries without returning papers', async context => {
   const app = harness(context, {
     [routeKey('GET', '/api/exams/25')]: () => json({ id: 25, title: '样例考试', total_points: 100 }),
